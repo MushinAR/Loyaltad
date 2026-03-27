@@ -14,21 +14,36 @@ export const RSK_TESTNET = {
  * Switches the connected wallet to RSK Testnet (chainId 31).
  * Returns { provider, signer, address }.
  */
-export async function connectXOWallet() {
-  let rawProvider
+/**
+ * Detects the injected provider from Beexo, XO Connect, MetaMask or any EIP-1193 wallet.
+ */
+async function detectProvider() {
+  // Wait briefly for async provider injection (common in WebViews)
+  await new Promise(r => setTimeout(r, 150))
 
+  // Priority order: Beexo/XO → standard ethereum → fallback npm package
+  const candidate =
+    window.xo ||
+    window.beexo ||
+    window.XOConnect ||
+    window.ethereum
+
+  if (candidate) return candidate
+
+  // Last resort: try the xo-connect npm package
   try {
-    const XOConnect = (await import('xo-connect')).default
-    rawProvider = new XOConnect()
+    const mod = await import('xo-connect')
+    const XOConnect = mod.default || mod
+    return new XOConnect()
   } catch {
-    if (window.ethereum) {
-      rawProvider = window.ethereum
-    } else {
-      throw new Error(
-        'No se encontró ninguna wallet. Instalá XO Connect o MetaMask.'
-      )
-    }
+    throw new Error(
+      'No se encontró ninguna wallet. Abrí desde la app Beexo o instalá MetaMask.'
+    )
   }
+}
+
+export async function connectXOWallet() {
+  const rawProvider = await detectProvider()
 
   // Request accounts
   await rawProvider.request({ method: 'eth_requestAccounts' })
